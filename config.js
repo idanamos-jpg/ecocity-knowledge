@@ -6,4 +6,4 @@ export const SUPABASE_ANON_KEY = 'sb_publishable_v65cW46kaswHky6hiwYUQA_i5jyqSIC
 
 // לא לשנות – חייב להיות זהה לפונקציה admin-users
 export const USERNAME_DOMAIN = 'ecocity-users.example.com';
-export const APP_VERSION = '0.2.0';
+export const APP_VERSION = '0.3.0';

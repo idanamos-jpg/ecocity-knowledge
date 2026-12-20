@@ -1,6 +1,7 @@
 // מאגר ידע הנדסי – אקוסיטי | שלבים א'+ב': התחברות, משתמשים, אתרים ושיוך
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, USERNAME_DOMAIN, APP_VERSION } from './config.js';
+import { registerContent } from './content.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, storageKey: 'ecocity-kb-auth' },
@@ -84,13 +85,14 @@ function confirmBox(text) {
 
 // ---------- מסגרת ----------
 function shell(title, body, { back } = {}) {
-  const base = ((location.hash || '#/home').split('/')[1] || 'home').replace(/s$/, '').replace('password', 'setting');
+  const base = ((location.hash || '#/home').split('?')[0].split('/')[1] || 'home').replace(/s$/, '').replace('password', 'setting').replace(/^(doc|upload)$/, 'library').replace('import', 'setting');
   const tab = (href, ic, label) => `<a href="${href}" class="${href.split('/')[1].replace(/s$/, '') === base ? 'on' : ''}"><span class="ic">${ic}</span>${label}</a>`;
   $app.innerHTML = `
     <header class="top">${back ? `<button class="back" data-back aria-label="חזרה">→</button>` : ''}<h1>${esc(title)}</h1></header>
     <main>${body}</main>
     <nav class="tabs">
       ${tab('#/home', '⌂', 'בית')}
+      ${tab('#/library', '❏', 'מאגר')}
       ${isAdmin() || isPM() ? tab('#/sites', '▦', 'אתרים') : ''}
       ${isAdmin() ? tab('#/users', '☺', 'משתמשים') : ''}
       ${tab('#/settings', '⚙', 'הגדרות')}
@@ -161,7 +163,11 @@ async function viewHome() {
         <li class="link" data-site="${s.id}"><div class="grow"><b>${esc(s.name)}</b><div class="muted">${esc(s.address || '')}</div></div><span>←</span></li>`).join('')}</ul>`
         : `<p class="muted">${isAdmin() ? 'עדיין אין אתרים. אפשר להוסיף בלשונית "אתרים".' : 'עדיין לא שויכת לאתר. פנה למנהל המערכת.'}</p>`}
     </div>
-    <div class="card muted">עדכוני אתר, פתיחות מלאכה, חיפוש ושאלות ל-AI יתווספו כאן בשלבים הבאים.</div>`);
+    <form class="card stack" id="hs"><h2>חיפוש במאגר</h2>
+      <input class="search" name="q" placeholder="למשל: שיפוע ריצוף מקלחון" style="margin:0">
+      <button class="btn">חיפוש</button></form>
+    <div class="card muted">עדכוני אתר, פתיחות מלאכה ושאלות ל-AI יתווספו כאן בשלבים הבאים.</div>`);
+  document.getElementById('hs').onsubmit = (e) => { e.preventDefault(); const q = e.target.q.value.trim(); go('#/library' + (q ? '?q=' + encodeURIComponent(q) : '')); };
   $app.querySelectorAll('[data-site]').forEach((el) => (el.onclick = () => go(`#/site/${el.dataset.site}`)));
 }
 
@@ -391,6 +397,10 @@ function viewSettings() {
       <label class="f">שפה מועדפת<select id="lang">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}" ${k === state.me.language ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       <p class="muted">תרגום הממשק והתוכן לשפה הנבחרת יתווסף בשלב ו'.</p>
     </div>
+    ${isAdmin() ? `<div class="card stack"><h2>ניהול מאגר</h2>
+      <a class="btn secondary block" href="#/import" style="text-align:center;text-decoration:none">ייבוא הפורטל הקודם</a>
+      <a class="btn secondary block" href="#/library?status=draft" style="text-align:center;text-decoration:none">טיוטות לאישור</a>
+      <a class="btn secondary block" href="#/library?pending=1" style="text-align:center;text-decoration:none">מסמכים שסיווג המקור שלהם ממתין לאישור</a></div>` : ''}
     <div class="card stack">
       <button class="btn secondary block" id="pw">החלפת סיסמה</button>
       <button class="btn danger block" id="out">יציאה</button>
@@ -407,8 +417,13 @@ function viewSettings() {
 async function render() {
   if (!state.me) return viewLogin();
   if (state.me.must_change_password) return viewChangePassword(true);
-  const [, path, id] = (location.hash || '#/home').match(/^#\/([^/]*)\/?(.*)$/) || [];
+  const [route, query = ''] = (location.hash || '#/home').split('?');
+  const [, path, id] = route.match(/^#\/([^/]*)\/?(.*)$/) || [];
   try {
+    if (path === 'library') return await content.library(query);
+    if (path === 'doc' && id) return await content.doc(id);
+    if (path === 'upload' && (isAdmin() || isPM())) return await content.upload();
+    if (path === 'import' && isAdmin()) return await content.import();
     if (path === 'sites' && (isAdmin() || isPM())) return await viewSites();
     if (path === 'site' && id) return await viewSite(id);
     if (path === 'users' && isAdmin()) return await viewUsers();
@@ -440,6 +455,7 @@ async function boot() {
   render();
 }
 
+const content = registerContent({ sb, state, esc, toast, modal, confirmBox, must, shell, loading, go, errMsg, isAdmin, isPM, fmtDate });
 window.addEventListener('hashchange', render);
 sb.auth.onAuthStateChange((event) => { if (event === 'SIGNED_OUT') { state.me = null; viewLogin(); } });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
